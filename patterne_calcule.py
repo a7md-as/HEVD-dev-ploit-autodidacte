@@ -1,4 +1,4 @@
-// Calculateur Patterne cyclique rapide 
+# Calculateur Patterne cyclique rapide 
 import sys
 import math
 
