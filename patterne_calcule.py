@@ -1,3 +1,4 @@
+// Calculateur Patterne cyclique rapide 
 import sys
 import math
 
@@ -22,15 +23,17 @@ def trouver_offset(valeur_hex):
     pattern = generer_pattern()
     offset = pattern.find(ascii_value)
     
+    // la sortie tereminal
+    
     if offset != -1:
-        print(f"[+] OFFSET EXACT : {offset} en octet")
-        print(f"[+] En hexadécimal : {hex(offset)}")
+        print(f"[V] OFFSET EXACT : {offset} en octet")
+        print(f"[V] En hexadécimal : {hex(offset)}") 
     else:
         print("[x] Introuvable.")
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python3 patterne_calcule.py <valeur_hex>")
+        print("Commande usage : python3 patterne_calcule.py <valeur_hex>")
         print("Exemple: python3 pattere_calcule.py 6f42316f42306f42")
     else:
         trouver_offset(sys.argv[1])
