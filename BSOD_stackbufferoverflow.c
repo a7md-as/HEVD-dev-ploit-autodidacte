@@ -63,7 +63,7 @@ int main(void)
 
 
     // DeviceIoControl envoie le buffer au driver via l'IOCTL 0x222003.
-    // Le driver copie 0x1000 octets dans un buffer local de 0x800.
+    // Le driver copie 0x820 octets dans un buffer local de 0x800.
     // Les 0x800 octets excédentaires écrasent l'adresse de retour
     // et c'est la que l'ecran bleu de la machien apparet
 
