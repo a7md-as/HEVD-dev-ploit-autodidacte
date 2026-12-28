@@ -257,7 +257,7 @@ int main(void){
         return 1;
     }
 
-    // controle de ce dernier 
+    // controle de ce  devis 
 
     DWORD bytesReturned = 0;
     DeviceIoControl(hDevice, IOCTL_stack_overs_flow_NON_Gs,
