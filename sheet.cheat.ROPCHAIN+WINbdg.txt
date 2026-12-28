@@ -1,0 +1,156 @@
+
+                 WINDBG CHEAT SHEET - COMMANDE
+
+1. OUVRIR UN DUMP ET CHARGER LES SYMBOLES ---
+windbg -y srv*C:\Symbols*https://msdl.microsoft.com/download/symbols -i C:\Windows\System32 -z C:\Windows\Minidump\NOM_DUMP.dmp
+.reload
+.symfix
+
+ 2. ANALYSER LE CRASH 
+!analyze -v
+kb
+r
+r rax
+r rcx
+r rdx
+r rip
+r rsp
+lm m nt
+? nt
+
+ 3. EXTRAIRE LES OFFSETS ET SYMBOLES 
+? nt!PsInitialSystemProcess
+? nt!PsActiveProcessHead
+dt nt!_EPROCESS Token
+dt nt!_EPROCESS ActiveProcessLinks
+dt nt!_EPROCESS UniqueProcessId
+dt nt!_EPROCESS ImageFileName
+dt nt!_KTHREAD KernelApcDisable
+dt nt!_KTHREAD ApcState.Process
+
+ 4. VERIFIER UN GADGET (AVANT DE LE METTRE DANS LA ROP CHAIN) 
+u <base_nt> + <offset_gadget>
+ub <base_nt> + <offset_gadget>
+
+ 5. INSPECTER LA MEMOIRE (VERIFIER SI L'EXPLOIT A MARCHE)
+dq <adresse> L1
+dq <adresse> L4
+dd <adresse> L1
+!process 0 0
+!process 0 0 <nom_du_processus.exe>
+dt nt!_EPROCESS <adresse_eprocess> Token
+
+6. RECHERCHER DANS LA MEMOIRE (PATTERN SCANNING) 
+s -q <adresse_debut> L?<taille> <valeur_hex>
+s -q fffff800 L?0x10000000 cafebabe`deadbeef
+s -a <adresse_debut> L?<taille> "texte_a_chercher"
+
+ 7. WORKFLOW TYPE (QUAND CA CRASHE) 
+1. !analyze -v
+2. r rax
+3. dq <adresse_suspecte> L1
+
+
+                 ROP GADGETS & ROP CHAIN - CHEAT SHEET
+
+
+
+--- 1. GENERER LA LISTE DES GADGETS (SUR KALI) ---
+# Extraire le ntoskrnl.exe de la VM cible d'abord, puis :
+ROPgadget --binary ntoskrnl.exe > ntos_gadgets.txt
+wc -l ntos_gadgets.txt  (Vérifier qu'il y a bien +400 000 lignes)
+
+ 2. TROUVER LES GADGETS DE BASE (WRITE PRIMITIVE)
+# Chercher pop rcx ; ret
+grep -E " : pop rcx ; ret$" ntos_gadgets.txt | head -5
+
+# Chercher pop rdx ; ret
+grep -E " : pop rdx ; ret$" ntos_gadgets.txt | head -5
+
+# Chercher mov [rcx], rdx ; ret (écriture mémoire)
+grep -E " : mov qword ptr \[rcx\], rdx ; ret$" ntos_gadgets.txt | head -5
+
+# Chercher mov [rcx], rax ; ret (écriture alternative)
+grep -E " : mov qword ptr \[rcx\], rax ; ret$" ntos_gadgets.txt | head -5
+
+3. TROUVER LES GADGETS DE LECTURE (POUR LE TOKEN STEALING)
+# Chercher mov rax, [rcx] ; ret (lire à l'adresse dans RCX)
+grep -E " : mov rax, qword ptr \[rcx\] ; ret$" ntos_gadgets.txt | head -5
+
+# Chercher mov rax, [rax] ; ret (lire à l'adresse dans RAX)
+grep -E " : mov rax, qword ptr \[rax\] ; ret$" ntos_gadgets.txt | head -5
+
+# Chercher pop rax ; ret (charger une valeur)
+grep -E " : pop rax ; ret$" ntos_gadgets.txt | head -5
+
+ 4. TROUVER LES GADGETS D'ARITHMETIQUE (POUR LES OFFSETS)
+# Chercher add rax, 0x10 ; ret (ou autres valeurs)
+grep -E " : add rax, 0x[0-9a-f]+ ; ret$" ntos_gadgets.txt | head -10
+
+# Chercher sub rax, rcx ; ret (astuce du nombre négatif)
+grep -E " : sub rax, rcx ; ret$" ntos_gadgets.txt | head -5
+
+5. TROUVER LES GADGETS DE RETOUR UTILISATEUR (KPTI)
+# Chercher swapgs ; iretq (ou sysretq)
+grep -E " : swapgs ; iretq$" ntos_gadgets.txt | head -5
+grep -E " : swapgs ; sysretq$" ntos_gadgets.txt | head -5
+
+ 6. TROUVER DES GADGETS SPECIFIQUES (REGISTRES GS)
+# Chercher la lecture du KTHREAD courant (gs:[0x188])
+grep -E " : mov rax, qword ptr gs:\[0x188\] ; ret$" ntos_gadgets.txt | head -5
+
+ 7. CALCUL DE L'OFFSET (ADRESSE FICHIER -> OFFSET)
+# ROPgadget te donne une adresse de la forme : 0x0000000140257e2a
+# L'ImageBase de ntoskrnl.exe est toujours 0x140000000
+# Fais le calcul : Adresse - 0x140000000 = Offset
+# Exemple : 0x140257e2a - 0x140000000 = 0x257e2a
+
+8. VERIFICATION DANS WINDBG 
+# Une fois dans WinDbg sur le dump de la VM, vérifie le gadget :
+u <base_nt> + <offset_gadget>
+
+# Exemple avec base_nt = 0xfffff80597a00000 et offset = 0x257e2a
+u 0xfffff80597a00000 + 0x257e2a // exemple
+# il faut voir : pop rcx ; ret
+
+ 9. RECHERCHE DE GADGETS AVEC INSTRUCTIONS PARASITES 
+# Si le gadget exact n'existe pas, cherche avec des instructions en plus
+# Exemple : mov rdx, rax suivi de n'importe quoi
+grep -E " : mov rdx, rax" ntos_gadgets.txt | head -10
+
+# Ensuite, vérifie dans WinDbg où mène le saut (jmp) pour voir s'il y a un ret
+u <base_nt> + <offset_trouve>
+
+
+#Elles permettent notamment d'examiner la cible, les modules chargés et les informations relatives aux symboles.
+vertarget
+lm
+lmv m nt
+!sym noisy
+.symfix
+.reload /f nt
+
+
+POWERSHELL
+
+UBR et version Windows :
+
+Get-ItemProperty `
+"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" |
+Select-Object CurrentBuild, UBR, DisplayVersion
+
+Version du noyau :
+
+(Get-Item "$env:windir\System32\ntoskrnl.exe").VersionInfo |
+Format-List FileVersion, ProductVersion
+
+SHA-256 :
+
+Get-FileHash "$env:windir\System32\ntoskrnl.exe" -Algorithm SHA256
+
+BS et HVCI :
+
+Get-CimInstance `
+-Namespace root\Microsoft\Windows\DeviceGuard `
+-ClassName Win32_DeviceGuard |
+Format-List *
